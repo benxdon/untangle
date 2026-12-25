@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os/exec"
 	"strings"
 )
 
@@ -15,8 +16,21 @@ func findDev(output string) string {
 	return ""
 }
 
+func getRoute(ip string) (string, error) {
+	out, err := exec.Command("ip", "route", "get", ip).Output()
+
+	if err != nil {
+		return "", err
+	}
+
+	return string(out), nil
+}
+
 func main() {
-	fmt.Printf("%q\n", findDev("100.121.219.42 dev tailscale0 table 52 src 100.93.28.14 uid 1000"))
-	fmt.Printf("%q\n", findDev("local 100.93.28.14 dev lo table local src 100.93.28.14 uid 1000"))
-	fmt.Printf("%q\n", findDev("100.121.219.42 dev"))
+	out, err := getRoute("100.121.219.42")
+	if err != nil {
+		fmt.Println("error:", err)
+		return
+	}
+	fmt.Printf("%q\n", findDev(out))
 }
