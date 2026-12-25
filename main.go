@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"errors"
 )
 
 func findDev(output string) string {
@@ -17,19 +18,20 @@ func findDev(output string) string {
 }
 
 func getRoute(ip string) (string, error) {
-	out, err := exec.Command("ip", "route", "get", ip).Output()
+	raw, err := exec.Command("ip", "route", "get", ip).CombinedOutput()
+	out := strings.TrimSpace(string(raw))
 
 	if err != nil {
-		return "", err
+		if out == "" { return "", err }
+	  return "", errors.New(out)
 	}
-
-	return string(out), nil
+	return string(out), err
 }
 
 func main() {
-	out, err := getRoute("100.121.219.42")
+	out, err := getRoute("banana")
 	if err != nil {
-		fmt.Println("error:", err)
+		fmt.Println("[error]", err)
 		return
 	}
 	fmt.Printf("%q\n", findDev(out))
