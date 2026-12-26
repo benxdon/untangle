@@ -8,6 +8,13 @@ import (
 	"strings"
 )
 
+/* Exit codes meaning in this program
+* 0: all gud, any [ok]
+* 1: any [FAIL]
+* 2: no ip address given
+* 3: something that we couldnt check, wrong ip, etc.
+* */
+
 func findDev(output string) string {
 	words := strings.Fields(output)
 	for i, word := range words {
@@ -18,8 +25,8 @@ func findDev(output string) string {
 	return ""
 }
 
-func getRoute(ip string) (string, error) {
-	raw, err := exec.Command("ip", "route", "get", ip).CombinedOutput()
+func run(name string, args ...string) (string, error) {
+	raw, err := exec.Command(name, args...).CombinedOutput()
 	out := strings.TrimSpace(string(raw))
 
 	if err != nil {
@@ -28,7 +35,11 @@ func getRoute(ip string) (string, error) {
 		}
 		return "", errors.New(out)
 	}
-	return string(out), err
+	return out, err
+}
+
+func getRoute(ip string) (string, error) {
+	return run("ip", "route", "get", ip)
 }
 
 func main() {
@@ -37,18 +48,34 @@ func main() {
 		fmt.Println("usage: untangle <tailscale-ip>")
 		os.Exit(2)
 	}
+
 	ip := os.Args[1]
 	out, err := getRoute(ip)
 	if err != nil {
 		fmt.Println("[error]", err)
 		os.Exit(3)
 	}
+
 	dev := findDev(out)
+	failed := false
 	if dev == "tailscale0" {
 		fmt.Printf("[ok] route to %q uses %q\n", ip, dev)
 	} else {
 		fmt.Printf("[FAIL]  route to %q uses %q, expected tailscale0\n", ip, dev)
+		failed = true
+	}
+
+	_, err = run("ping", "-c", "1", "-W", "3", ip)
+	if err != nil {
+		fmt.Println("[FAIL] ping: no reply")
+		failed = true
+	} else {
+		fmt.Println("[ok] ping: returned")
+	}
+
+	if failed {
 		os.Exit(1)
 	}
+
 	os.Exit(0)
 }
