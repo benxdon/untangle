@@ -1,10 +1,11 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
-	"errors"
 )
 
 func findDev(output string) string {
@@ -22,17 +23,32 @@ func getRoute(ip string) (string, error) {
 	out := strings.TrimSpace(string(raw))
 
 	if err != nil {
-		if out == "" { return "", err }
-	  return "", errors.New(out)
+		if out == "" {
+			return "", err
+		}
+		return "", errors.New(out)
 	}
 	return string(out), err
 }
 
 func main() {
-	out, err := getRoute("banana")
+	if len(os.Args) < 2 {
+		fmt.Println("[error] missing args, please provide the IP address")
+		fmt.Println("usage: untangle <tailscale-ip>")
+		os.Exit(2)
+	}
+	ip := os.Args[1]
+	out, err := getRoute(ip)
 	if err != nil {
 		fmt.Println("[error]", err)
-		return
+		os.Exit(3)
 	}
-	fmt.Printf("%q\n", findDev(out))
+	dev := findDev(out)
+	if dev == "tailscale0" {
+		fmt.Printf("[ok] route to %q uses %q\n", ip, dev)
+	} else {
+		fmt.Printf("[FAIL]  route to %q uses %q, expected tailscale0\n", ip, dev)
+		os.Exit(1)
+	}
+	os.Exit(0)
 }
