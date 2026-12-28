@@ -73,6 +73,14 @@ func main() {
 		fmt.Println("[ok] ping: returned")
 	}
 
+	_, err = run("tailscale", "ping", "-c", "1", "--timeout", "3s", "--until-direct=false", ip)
+	if err != nil {
+		fmt.Println("[FAIL] tailscale ping: no reply")
+		failed = true
+	} else {
+		fmt.Println("[ok] tailscale ping: returned")
+	}
+
 	if failed {
 		os.Exit(1)
 	}
