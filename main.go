@@ -42,18 +42,52 @@ func getRoute(ip string) (string, error) {
 	return run("ip", "route", "get", ip)
 }
 
-func main() {
-	if len(os.Args) < 2 {
-		fmt.Println("[error] missing args, please provide the IP address")
-		fmt.Println("usage: untangle <tailscale-ip>")
-		os.Exit(2)
+func undo() {
+	_, err1 := run("iptables", "-D", "OUTPUT", "-o", "tailscale0", "-m", "comment", "--comment", "untangle", "-j", "ACCEPT")
+	_, err2 := run("ip", "rule", "del", "priority", priorityNum, "lookup", "52")
+
+	for err1 == nil {
+		_, err1 = run("iptables", "-D", "OUTPUT", "-o", "tailscale0", "-m", "comment", "--comment", "untangle", "-j", "ACCEPT")
 	}
 
-	ip := os.Args[1]
+	for err2 == nil {
+		_, err2 = run("ip", "rule", "del", "priority", priorityNum, "lookup", "52")
+	}
+}
+
+func fix() int {
+	undo()
+	_, err1 := run("iptables", "-I", "OUTPUT", "-o", "tailscale0", "-m", "comment", "--comment", "untangle", "-j", "ACCEPT")
+	_, err2 := run("ip", "rule", "add", "priority", priorityNum, "lookup", "52")
+	failed := false
+	if err1 != nil {
+		fmt.Println("[ERROR]", err1)
+		failed = true
+	}
+	if err2 != nil {
+		fmt.Println("[ERROR]", err2)
+		failed = true
+	}
+	if failed {
+		undo()
+		return 1
+	}
+	fmt.Println("[ok] fix applied, run it again if PIA reconnects")
+	return 0
+}
+
+func doctor() int {
+	if len(os.Args) < 3 {
+		fmt.Println("[error] missing args, please provide the IP address")
+		fmt.Println("usage: untangle doctor <tailscale-ip>")
+		return 2
+	}
+
+	ip := os.Args[2]
 	out, err := getRoute(ip)
 	if err != nil {
 		fmt.Println("[error]", err)
-		os.Exit(3)
+		return 3
 	}
 
 	dev := findDev(out)
@@ -82,7 +116,49 @@ func main() {
 	}
 
 	if failed {
-		os.Exit(1)
+		return 1
+	}
+	return 0
+}
+
+const usageText = `usage: untangle <command>
+commands:
+  doctor <tailscale-ip>  check why Tailscale isn't working
+  fix                    let Tailscale work alongside with PIA (needs sudo)
+  undo                   remove every fix added (needs sudo)
+`
+
+const priorityNum = "60"
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Println("[error] missing args, please provide the appropriate commands")
+		fmt.Print(usageText)
+		os.Exit(2)
+	}
+
+	// process
+	switch os.Args[1] {
+	case "doctor":
+		os.Exit(doctor())
+	case "fix":
+		// check root
+		if os.Geteuid() != 0 {
+			fmt.Println("[error] program requires root user access")
+			os.Exit(3)
+		}
+		os.Exit(fix())
+	case "undo":
+		// check root
+		if os.Geteuid() != 0 {
+			fmt.Println("[error] program requires root user access")
+			os.Exit(3)
+		}
+		undo()
+		fmt.Println("[ok] undid all actions")
+	default:
+		fmt.Print(usageText)
+		os.Exit(2)
 	}
 
 	os.Exit(0)
